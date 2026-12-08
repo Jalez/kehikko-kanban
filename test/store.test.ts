@@ -76,3 +76,45 @@ describe('the store', () => {
     expect(boardSettings({ 'column.done': 'no', doneDays: -1 })).toEqual({ columns: { todo: true, progress: true, review: true, done: true }, doneDays: 14 })
   })
 })
+
+describe('on the tree of spaces', () => {
+  /** A project the host has moved to the tree: Root's switch and a folder for each space, as the host makes them. */
+  function onTree(dir: string, spaces: string[][]): string {
+    mkdirSync(join(dir, '.kehikot', 'modules', 'host'), { recursive: true })
+    writeFileSync(join(dir, '.kehikot', 'modules', 'host', 'space.json'), '{}')
+    for (const ids of spaces) mkdirSync(join(dir, '.kehikot', ...ids.flatMap((id) => ['spaces', id])), { recursive: true })
+    return dir
+  }
+  const tree = [{ id: 'platform', name: 'Platform', children: [{ id: 'launch', name: 'Launch', children: [] }] }]
+  const holds = [{ epic: 'launch', path: ['platform', 'launch'] }]
+  const spaceFile = (dir: string, ...ids: string[]) => join(dir, '.kehikot', ...ids.flatMap((id) => ['spaces', id]), 'modules', 'kanban')
+
+  test('the flat folder moves once: each board into the space that holds its epic, the rest and the settings to Root', () => {
+    const dir = project('moving')
+    editMoves(dir, 'launch', move('gh#1'))
+    editMoves(dir, 'retired', move('gh#2'))
+    expect(writeSettingValue(dir, 'doneDays', 3)).toBeNull()
+    onTree(dir, [['platform'], ['platform', 'launch']])
+    /* Before the tree is known, the flat files are still the live ones. */
+    expect(readMoves(dir, 'launch').ok && readMoves(dir, 'launch')).toMatchObject({ value: { moved: { 'gh#1': {} } } })
+    expect(readMoves(dir, 'launch', { tree, holds })).toMatchObject({ ok: true, value: { moved: { 'gh#1': { to: 'review' } } } })
+    expect(Object.keys(JSON.parse(readFileSync(join(spaceFile(dir, 'platform', 'launch'), 'moves.json'), 'utf8')).epics)).toEqual(['launch'])
+    expect(Object.keys(JSON.parse(readFileSync(join(spaceFile(dir), 'moves.json'), 'utf8')).epics)).toEqual(['retired'])
+    expect(existsSync(join(spaceFile(dir), 'moved.json'))).toBe(true)
+    expect(boardSettings(readSettingValues(dir).values).doneDays).toBe(3)
+    expect(existsSync(join(spaceFile(dir), 'settings.json'))).toBe(true)
+    /* The old folder is kept as it was. */
+    expect(Object.keys(JSON.parse(readFileSync(join(dir, '.kehikot', 'kanban', 'moves.json'), 'utf8')).epics).sort()).toEqual(['launch', 'retired'])
+  })
+
+  test('a board is written in its space; without the tree, or for an epic not in it, nothing is written', () => {
+    const dir = onTree(project('writing'), [['platform'], ['platform', 'launch']])
+    expect(editMoves(dir, 'launch', move('gh#5'), { tree, holds }).ok).toBe(true)
+    expect(existsSync(join(spaceFile(dir, 'platform', 'launch'), 'moves.json'))).toBe(true)
+    expect(editMoves(dir, 'launch', move('gh#6'), null).ok).toBe(false)
+    expect(editMoves(dir, 'nowhere', move('gh#7'), { tree, holds }).ok).toBe(false)
+    expect(writeSettingValue(dir, 'doneDays', 9)).toBeNull()
+    expect(existsSync(join(spaceFile(dir), 'settings.json'))).toBe(true)
+    expect(existsSync(join(dir, '.kehikot', 'kanban'))).toBe(false)
+  })
+})

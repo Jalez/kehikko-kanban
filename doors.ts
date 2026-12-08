@@ -5,6 +5,7 @@ import {
   askHost,
   establishBuild,
   mintTicket,
+  projectOnTree,
   refuseTicket,
   resolveDoorPlace,
   resolveDoorProject,
@@ -22,7 +23,7 @@ import { cardsOf } from './src/board/cards.ts'
 import { boardSaid, columnNamed, seenOf, seenSchema, type CardSeen } from './src/board/seen.ts'
 import { missingSaid, readBoard } from './src/wire/reading.ts'
 import { makeStream } from './live.ts'
-import { MOVES_FILE, SETTINGS_FILE, boardSettings, editMoves, folderOf, readMoves, readSettingValues, writeSettingValue } from './store.ts'
+import { MOVES_FILE, SETTINGS_FILE, boardSettings, editMoves, folderOf, readMoves, readSettingValues, writeSettingValue, type TreeAt } from './store.ts'
 
 /**
  * Every door but the page, as one function: `answer` takes a request and returns a status and a
@@ -166,6 +167,13 @@ async function placed(args: Record<string, unknown>, query: URLSearchParams): Pr
   return { said: DOOR_PLACE_SAYS.used(at.from, place), project: project.path, epic: at.epic }
 }
 
+/** The project's tree of spaces, asked of the host (`spaces.tree`), once the project is on the tree; null before that. */
+export async function treeAt(project: string | null | undefined): Promise<TreeAt | null> {
+  if (!project || !projectOnTree(project)) return null
+  const asked = await askHost('spaces.tree', {}, { ...ASK.options, module: ID, project })
+  return asked.ok ? { tree: asked.data.tree, holds: asked.data.holds } : null
+}
+
 const NOT_READ = (epic: string, why: string) =>
   `The board of the epic ${epic} could not be read from the host’s tracker reading (${why.replace(/[.\s]+$/, '')}), and no Kanban page has drawn it since this module started. Read the items with the kehikko door’s read_tracker, or ask the person to open Kanban on a kehikko with that epic.`
 
@@ -201,8 +209,8 @@ async function boardOf(project: string, epic: string): Promise<Drawn | { none: s
   }
 }
 
-function movesOrThrow(project: string, epic: string): EpicMoves {
-  const read = readMoves(project, epic)
+async function movesOrThrow(project: string, epic: string): Promise<EpicMoves> {
+  const read = readMoves(project, epic, await treeAt(project))
   if (!read.ok) throw new Error(read.error)
   return read.value
 }
@@ -210,7 +218,7 @@ function movesOrThrow(project: string, epic: string): EpicMoves {
 async function call(name: string, args: Record<string, unknown>, query: URLSearchParams): Promise<string> {
   if (name === 'board') {
     const at = await placed(args, query)
-    const moves = movesOrThrow(at.project, at.epic)
+    const moves = await movesOrThrow(at.project, at.epic)
     const board = await boardOf(at.project, at.epic)
     const values = boardSettings(readSettingValues(at.project).values)
     const kept = Object.keys(moves.moved).length
@@ -232,11 +240,12 @@ async function call(name: string, args: Record<string, unknown>, query: URLSearc
     const card = board.cards.find((one) => one.ref === ref)
     if (!card) throw new Error(`${ref} is not on the board of ${at.epic}. Read the board with \`board\` for the refs that are.`)
     const values = boardSettings(readSettingValues(at.project).values)
+    const tree = await treeAt(at.project)
     const done = editMoves(at.project, at.epic, (moves) => {
       const refs = refsIn(place(board.cards, moves, values, CLOCK.now()), to)
       const position = typeof args.position === 'number' && Number.isInteger(args.position) && args.position >= 1 ? args.position - 1 : 0
       return moveCard(moves, { ref, to, tracked: card.tracked, by, at: new Date(CLOCK.now()).toISOString() }, refs, position)
-    })
+    }, tree)
     if (!done.ok) throw new Error(done.error)
     const hidden = values.columns[to] ? '' : ` ${COLUMN_NAMES[to]} is turned off in the settings, so the person does not see it there.`
     if (to === card.tracked) {
@@ -288,7 +297,7 @@ async function mcp(rpc: Rpc, query: URLSearchParams): Promise<Reply> {
 
 const str = (value: unknown) => (typeof value === 'string' ? value : null)
 
-function boardWrite(body: Record<string, unknown>): Reply {
+async function boardWrite(body: Record<string, unknown>): Promise<Reply> {
   const project = str(body.project)
   const epic = str(body.epic)
   if (body.op === 'seen') {
@@ -298,6 +307,7 @@ function boardWrite(body: Record<string, unknown>): Reply {
     return ok({ ok: true })
   }
   const you: Mover = { kind: 'person' }
+  const tree = await treeAt(project)
   const done =
     body.op === 'move' && isRef(body.ref) && isColumn(body.to) && isColumn(body.tracked) && Array.isArray(body.refs)
       ? editMoves(project, epic, (moves) =>
@@ -307,11 +317,12 @@ function boardWrite(body: Record<string, unknown>): Reply {
             (body.refs as unknown[]).filter(isRef),
             typeof body.index === 'number' ? body.index : 0,
           ),
+          tree,
         )
       : body.op === 'reset' && isRef(body.ref)
-        ? editMoves(project, epic, (moves) => resetCard(moves, body.ref as string))
+        ? editMoves(project, epic, (moves) => resetCard(moves, body.ref as string), tree)
         : body.op === 'reset-all'
-          ? editMoves(project, epic, () => resetAll())
+          ? editMoves(project, epic, () => resetAll(), tree)
           : null
   if (!done) return bad('A change of the board is move (ref, to, tracked, refs, index), reset (ref), reset-all or seen (cards).')
   return done.ok ? ok({ ok: true, moves: done.value }) : bad(done.error)
@@ -348,7 +359,7 @@ export async function answer(
 
   if (path === '/api/board' && method === 'GET') {
     const project = query.get('project')
-    const read = readMoves(project, query.get('epic'))
+    const read = readMoves(project, query.get('epic'), await treeAt(project))
     if (!read.ok) return bad(read.error)
     const values = readSettingValues(project)
     return ok({ ok: true, moves: read.value, settings: boardSettings(values.values), ...(values.problem ? { problem: values.problem } : {}) })

@@ -11,7 +11,7 @@ what follows is how THIS repository is built, and the rules a change here keeps.
 |---|---|
 | `manifest.ts` | Who the module is. `DECLARED`, `SETTING_FIELDS`; the version is package.json's. |
 | `doors.ts` | Every door but the page: `/healthz`, `/mcp` (`board`, `move_card`), `/api/board`, the settings door, the skills. Pure `answer()`; tests call it directly. |
-| `store.ts` | The only code that touches project data: `.kehikot/kanban/moves.json` and `settings.json`. |
+| `store.ts` | The only code that touches project data: each epic's `moves.json` in its space's `modules/kanban/` and Root's `settings.json` on the tree of spaces; `.kehikot/kanban/` before it (moved in once, `moveIntoTree`). |
 | `src/board/` | Pure and shared by the page and the server: `cards.ts` (a row → a card, and where the TRACKER puts it), `moves.ts` (moves laid over that, the order, placing), `seen.ts` (a card as the door says it, and the board in lines). |
 | `src/wire/reading.ts` | What the page AND the server ask the host: `tracker.get` for the epic with its parts' refs, the parts' refs an older host did not cover, and the changes that close its issues. |
 | `src/view/` | The board (`board.tsx`), a card (`card.tsx`), faces, and `use-board.ts` (reading, polling, moves). |
