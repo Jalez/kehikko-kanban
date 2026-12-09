@@ -89,8 +89,9 @@ export const DECLARED: Manifest = manifestSchema.parse({
   name: 'Kanban',
   version: VERSION,
   icon: 'lucide:kanban',
-  /* The format of `.kehikot/kanban/`. Raise it only in the release that first writes data an older release cannot read. */
-  dataVersion: 1,
+  /* The format of what this module keeps under `.kehikot/`. Raise it only in the release that first writes data an older release cannot read.
+     2: on the tree of spaces, each epic's board in its space, the settings in Root (`store.ts`). */
+  dataVersion: 2,
   summary: 'The open epic’s issues, pull requests and merge requests as a board: To do, In progress, In review and Done.',
   tags: ['planning', 'review'],
   guidance:
@@ -127,8 +128,9 @@ export const DECLARED: Manifest = manifestSchema.parse({
      * - trackers:refresh — `tracker.refresh`, only when the person presses the host's refresh control.
      * - address:open — a card pressed is handed to the canvas (`address.open`), a new tab otherwise.
      * - state:keep — the view (compact or comfortable, Done open or folded, the column shown when narrow).
+     * - spaces:read — `spaces.tree`, by the server: on the tree of spaces, which space keeps an epic's board.
      */
-    uses: ['trackers:read', 'trackers:refresh', 'address:open', 'state:keep'],
+    uses: ['trackers:read', 'trackers:refresh', 'address:open', 'state:keep', 'spaces:read'],
     settings: SETTING_FIELDS.map((field) => ({ ...field })),
     /* True because this module keeps material and takes writes: its page is same-origin with its `/api`. */
     storage: true,

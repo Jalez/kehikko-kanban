@@ -61,10 +61,13 @@ all cards back is the person's.
 
 ## Data
 
-- `<project>/.kehikot/kanban/moves.json` — the moves made on each epic's board,
-  and the order within each column.
-- `<project>/.kehikot/kanban/settings.json` — which columns show, and how long
-  Done keeps items. Written by the settings form.
+- `moves.json` in the `modules/kanban/` of the space that holds an epic — the
+  moves made on that epic's board, and the order within each column.
+- `<project>/.kehikot/modules/kanban/settings.json` (Root's) — which columns
+  show, and how long Done keeps items. Written by the settings form. Beside it,
+  `moved.json`: what moved in from the flat folder.
+- `<project>/.kehikot/kanban/` — both files, before the project moved to the
+  tree of spaces; kept after the move, untouched, for the person to remove.
 
 ## Try it
 

@@ -43,10 +43,12 @@ const watchers = new Map<string, FSWatcher>()
  * more is closed at its next event; one for a folder that does not exist yet is not made (the first
  * write through this server publishes by itself).
  */
-function watchFolder(project: string, folder: string | null): void {
-  if (!folder || watchers.has(project) || !existsSync(folder)) return
+function watchFolder(project: string, folder: Watched | null): void {
+  if (!folder || watchers.has(project) || !existsSync(folder.path)) return
   try {
-    const watcher = watch(folder, () => {
+    /* On the tree, the whole .kehikot is watched and only a change in one of this module's folders is news. */
+    const watcher = watch(folder.path, { recursive: folder.under !== null }, (_event, name) => {
+      if (folder.under !== null && !(typeof name === 'string' && `/${name}`.includes(`/${folder.under}`))) return
       if (watching(topicOf(project)) === 0) {
         watcher.close()
         watchers.delete(project)
@@ -73,7 +75,13 @@ export function stopWatching(): void {
 }
 
 /** The doors' `stream` option: `/api/board/events?project=…`. */
-export const makeStream = (folderOf: (project: string) => string | null) =>
+/** What is watched: a folder, and, for a folder watched with everything under it, the part of a path that is news. */
+export interface Watched {
+  path: string
+  under: string | null
+}
+
+export const makeStream = (folderOf: (project: string) => Watched | null) =>
   events((path, query) => {
     if (path !== EVENTS_PATH) return null
     const project = query.get('project')
