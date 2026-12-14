@@ -48,6 +48,7 @@ export interface Host
     ProtocolHost<View>,
     'where' | 'project' | 'projectPath' | 'epic' | 'parts' | 'theme' | 'header' | 'request' | 'answers' | 'openAddress' | 'refreshable' | 'remember' | 'kept' | 'read'
   >,
+    Partial<Pick<ProtocolHost<View>, 'drawsHeader' | 'headerPressed'>>,
     Partial<Pick<ProtocolHost<View>, 'footer' | 'drawsFooter' | 'ready'>> {
   /** When the host's tracker reading last changed, and whether a read is in flight. */
   tracker: TrackerSignal

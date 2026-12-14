@@ -4,7 +4,7 @@ import { TRACKER_REFRESH_WITHIN_MS, pickedParts, type PressValue } from 'kehikot
 import type { PressAnswer } from 'kehikot-module-protocol/client'
 import { Cover, coverFor, useFocus, useServerStanding } from 'kehikot-module-protocol/client/react'
 
-import { HeaderMenus } from '@/components/header-menus'
+import { HeaderFallback, headerFallbackShows } from 'kehikot-module-protocol/client/header-fallback'
 import { openCard, openerOf } from '@/lib/links'
 import { cn } from '@/lib/utils'
 
@@ -167,10 +167,10 @@ export function Screen({
   return (
     <div data-kehikot-page ref={measured} className="text-foreground flex h-screen min-w-0 flex-col text-sm">
       {/* Hosted, the host draws the header items in the container's own header. Alone, the page does. */}
-      {host.where === 'unhosted' ? (
+      {headerFallbackShows(host, { whileListening: false }) ? (
         <header className="flex min-h-9 shrink-0 items-center gap-2 border-b px-2">
           <span className="text-xs font-medium">Kanban</span>
-          <HeaderMenus items={items} onPress={(press) => void onPress(press)} />
+          <HeaderFallback host={host} items={items} onPress={(press) => void onPress(press)} align="left" className="relative shrink-0" />
         </header>
       ) : null}
       <main className={cn('flex min-h-0 flex-1 flex-col gap-2', narrow ? 'p-2' : 'p-3')}>
