@@ -371,3 +371,78 @@ describe('the footer', () => {
     expect(headers.at(-1)?.some((i) => i.id === 'reset')).toBe(true)
   })
 })
+
+import { feature } from './feature.ts'
+
+function boardWorld() {
+  const opened: string[] = []
+  const remembered: unknown[] = []
+  const bound = handlers()
+  const { api } = fakeApi()
+  const picked: string[] = []
+  return { opened, remembered, picked, bound, async open(width = 900) {
+    render(<Screen host={host({ parts: parts(picked), remember: view => void remembered.push(view),
+      openAddress: async url => (opened.push(url), { outcome: 'opened' }) as never })}
+      api={api} now={now} handlers={bound} width={width} />)
+    await waitFor(() => expect(card('#12')).toBeTruthy())
+  } }
+}
+
+feature('page.feature', boardWorld, {
+  'Given the whole epic is selected': w => w.picked.splice(0),
+  'Given only Docs is picked': w => w.picked.push('docs'),
+  'When I open the board': w => w.open(),
+  'Then I see tracker columns, review details and the age cutoff': () => {
+    expect(refsIn('todo')).toEqual(['#12', 'gh#1'])
+    expect(refsIn('progress')).toEqual(['gh#2', 'gh#5'])
+    expect(refsIn('review')).toEqual(['!7', 'gh#4', 'gh#3'])
+    expect(refsIn('done')).toEqual(['gh#6', 'gh#8'])
+    within(card('gh#4')).getByLabelText('Reviewers: Hubot (asked to review)')
+    screen.getByText('1 finished more than 14 days ago is left off.')
+  },
+  'Then only the documentation issue and merge request appear': () => {
+    expect(document.querySelectorAll('[data-card]')).toHaveLength(2)
+    expect(refsIn('review')).toEqual(['!7'])
+    expect(refsIn('todo')).toEqual(['#12'])
+  },
+  'When I move issue 1 right with Alt and the arrow': async w => {
+    await w.open()
+    card('gh#1').focus()
+    fireEvent.keyDown(card('gh#1'), { key: 'ArrowRight', altKey: true })
+  },
+  'Then the board announces the local move and Put back restores To do': async () => {
+    await waitFor(() => expect(refsIn('progress')).toContain('gh#1'))
+    expect(screen.getByTestId('heard').textContent).toContain('This board only')
+    fireEvent.click(within(card('gh#1')).getByRole('button', { name: /Put #1 back/ }))
+    await waitFor(() => expect(refsIn('todo')).toContain('gh#1'))
+  },
+  'When I press Enter on issue 1': async w => {
+    await w.open()
+    fireEvent.keyDown(card('gh#1'), { key: 'Enter' })
+  },
+  'Then the canvas receives its GitHub address': w =>
+    waitFor(() => expect(w.opened).toEqual(['https://github.com/example-org/demo/issues/1'])),
+  'When I choose In review at 320 pixels': async w => {
+    await w.open(320)
+    fireEvent.click(screen.getByRole('tab', { name: /In review/ }))
+  },
+  'Then only the review column is visible': () => {
+    expect(document.querySelectorAll('[data-column]')).toHaveLength(1)
+    expect(refsIn('review')).toEqual(['!7', 'gh#4', 'gh#3'])
+  },
+  'When I choose Compact and hide Done': async w => {
+    await w.open()
+    await act(async () => void await w.bound.press.current?.({ item: 'density', value: 'compact' }))
+    await act(async () => void await w.bound.press.current?.({ item: 'done', value: false }))
+  },
+  'Then compact is remembered and Show Done is offered': w => {
+    expect(w.remembered.at(-1)).toMatchObject({ density: 'compact' })
+    screen.getByRole('button', { name: 'Show Done' })
+  },
+  'When I move issue 8 up with Alt and the arrow': async w => {
+    await w.open()
+    fireEvent.keyDown(card('gh#8'), { key: 'ArrowUp', altKey: true })
+  },
+  'Then issue 8 comes before issue 6 in Done': () =>
+    waitFor(() => expect(refsIn('done')).toEqual(['gh#8', 'gh#6'])),
+})

@@ -238,3 +238,38 @@ describe('the page\'s stream: told when the board changed', () => {
     expect(stream('GET', EVENTS_PATH, none, () => {}, null)).toBeNull()
   })
 })
+
+import { feature } from './feature.ts'
+
+const preferences = async () => (await answer('GET', SETTINGS_PATH, new URLSearchParams({ project }), null, null))?.body
+const savePreference = (key: string, value: boolean | number) =>
+  answer('POST', SETTINGS_PATH, none, { project, key, value, by: 'person' }, TICKET)
+
+feature('doors.feature', () => ({ project, epic: EPIC }), {
+  'Given the board shows To do and keeps two weeks': async () => {
+    expect(await preferences()).toMatchObject({ values: { 'column.todo': true, doneDays: 14 } })
+  },
+  'When I hide To do and keep three days': async () => {
+    await savePreference('column.todo', false)
+    await savePreference('doneDays', 3)
+  },
+  'Then reopening settings shows both choices': async () => {
+    try {
+      expect(await preferences()).toMatchObject({ values: { 'column.todo': false, doneDays: 3 } })
+    } finally {
+      await savePreference('column.todo', true)
+      await savePreference('doneDays', 14)
+    }
+  },
+  'Given the agent finds issue 1 without a page': async w => {
+    expect((await tool('board', w)).text).toContain('#1')
+  },
+  'When Scout moves it to review': async w => {
+    const reply = await tool('move_card', { ...w, ref: 'gh#1', column: 'review', by: 'Scout' })
+    expect(reply.text).toContain('nothing was written to GitHub or GitLab')
+  },
+  'Then the next board reading credits Scout and the tracker stays unchanged': async w => {
+    expect((await tool('board', w)).text).toContain('Moved here by an agent (Scout)')
+    expect((await read()).moves.moved['gh#1']).toMatchObject({ from: 'todo', to: 'review' })
+  },
+})
